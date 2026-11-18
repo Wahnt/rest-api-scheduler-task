@@ -51,17 +51,7 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 
-	dbUser := getEnv("DB_USER", "")
-	dbPass := getEnv("DB_PASSWORD", "")
-	dbName := getEnv("DB_NAME", "")
-	dbHost := getEnv("DB_HOST", "")
-	dbPort := getEnv("DB_PORT", "")
-
-	db := fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=disable",
-		dbUser, dbPass, dbHost, dbPort, dbName)
-	if dbUser == "" || dbPass == "" || dbName == "" || dbHost == "" || dbPort == "" {
-		return nil, fmt.Errorf("DB_* is not set")
-	}
+	db := getEnv("TODO_DB", "./scheduler")
 
 	return &Config{
 		Port:            port,

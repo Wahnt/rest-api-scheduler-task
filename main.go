@@ -56,9 +56,10 @@ func main() {
 		if err := store.Init(ctxInit); err != nil {
 			logger.Info("init schema failed", "err", err)
 			os.Exit(1)
-		} else {
-			logger.Info("schema alredy initialized")
 		}
+		logger.Info("schema initialized")
+	} else {
+		logger.Info("schema alredy initialized")
 	}
 
 	authMgr := auth.NewManager(cfg.JWTSecret, cfg.Password, 24*time.Hour, logger)
