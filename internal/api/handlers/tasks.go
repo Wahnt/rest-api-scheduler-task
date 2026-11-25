@@ -20,11 +20,11 @@ type TaskRequest struct {
 }
 
 type TaskUpdateRequest struct {
-	ID      json.Number `json:"id"`
-	Date    string      `json:"date"`
-	Title   string      `json:"title"`
-	Comment string      `json:"comment"`
-	Repeat  string      `json:"repeat"`
+	ID      int64  `json:"id"`
+	Date    string `json:"date"`
+	Title   string `json:"title"`
+	Comment string `json:"comment"`
+	Repeat  string `json:"repeat"`
 }
 
 type TaskResponse struct {
@@ -32,7 +32,7 @@ type TaskResponse struct {
 }
 
 type TaskItem struct {
-	ID      string `json:"id"`
+	ID      int64  `json:"id"`
 	Date    string `json:"date"`
 	Title   string `json:"title"`
 	Comment string `json:"comment"`
@@ -59,7 +59,7 @@ func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := time.Now()
-	today := now.Format("20060102")
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 
 	date := today
 
@@ -70,20 +70,27 @@ func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "invalid date, expected 20060102")
 			return
 		}
-		date = d.Format("20060102")
+		date = d
 	}
 
 	if req.Repeat != "" {
-		next, err := service.NextDate(now, date, req.Repeat)
+		next, err := service.NextDate(now, date.Format("20060102"), req.Repeat)
 		if err != nil {
 			log.Warn("invalid repeat", "repeat", req.Repeat, "err", err)
 			writeError(w, http.StatusBadRequest, "invalid repeat: "+err.Error())
 			return
 		}
-		if date < today {
-			date = next
+
+		if date.Before(today) {
+			d, err := time.Parse("20060102", next)
+			if err != nil {
+				log.Error("parse next date failed", "next", next, "err", err)
+				writeError(w, http.StatusInternalServerError, "internal error")
+				return
+			}
+			date = d
 		}
-	} else if date < today {
+	} else if date.Before(today) {
 		date = today
 	}
 	id, err := h.store.CreateTask(r.Context(), db.Task{
@@ -94,7 +101,7 @@ func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		log.Error("create task failed", "err", err)
-		writeError(w, http.StatusInternalServerError, "db error")
+		writeError(w, http.StatusBadRequest, "db error")
 		return
 	}
 
@@ -120,8 +127,8 @@ func (h *Handler) ListTasks(w http.ResponseWriter, r *http.Request) {
 	items := make([]TaskItem, 0, len(tasks))
 	for _, t := range tasks {
 		items = append(items, TaskItem{
-			ID:      strconv.FormatInt(t.ID, 10),
-			Date:    t.Date,
+			ID:      t.ID,
+			Date:    t.Date.Format("20060102"),
 			Title:   t.Title,
 			Comment: t.Comment,
 			Repeat:  t.Repeat,
@@ -139,10 +146,6 @@ func (h *Handler) GetTask(w http.ResponseWriter, r *http.Request) {
 	log := middleware.L(r.Context()).With("handler", "GetTask")
 
 	idStr := r.URL.Query().Get("id")
-	if idStr == "" || idStr == "undefined" || idStr == "null" {
-		writeError(w, http.StatusBadRequest, "id is required")
-		return
-	}
 	id, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil {
 		log.Warn("invalid id", "id", idStr, "err", err)
@@ -159,8 +162,8 @@ func (h *Handler) GetTask(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(TaskItem{
-		ID:      strconv.FormatInt(task.ID, 10),
-		Date:    task.Date,
+		ID:      task.ID,
+		Date:    task.Date.Format("20060102"),
 		Title:   task.Title,
 		Comment: task.Comment,
 		Repeat:  task.Repeat,
@@ -178,11 +181,12 @@ func (h *Handler) UpdateTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	id, err := req.ID.Int64()
-	if err != nil || id == 0 {
+	if req.ID == 0 {
+		log.Warn("empty id")
 		writeError(w, http.StatusBadRequest, "id is required")
 		return
 	}
+	id := req.ID
 
 	req.Title = strings.TrimSpace(req.Title)
 	if req.Title == "" {
@@ -192,7 +196,7 @@ func (h *Handler) UpdateTask(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := time.Now()
-	today := now.Format("20060102")
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 
 	date := today
 	if req.Date != "" {
@@ -202,24 +206,30 @@ func (h *Handler) UpdateTask(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "invalid date, expected 20060102")
 			return
 		}
-		date = d.Format("20060102")
+		date = d
 	}
 
 	if req.Repeat != "" {
-		next, err := service.NextDate(now, date, req.Repeat)
+		next, err := service.NextDate(now, date.Format("20060102"), req.Repeat)
 		if err != nil {
 			log.Warn("invalid repeat", "repeat", req.Repeat, "err", err)
 			writeError(w, http.StatusBadRequest, "invalid repeat: "+err.Error())
 			return
 		}
-
-		if date < today {
-			date = next
+		if date.Before(today) {
+			d, err := time.Parse("20060102", next)
+			if err != nil {
+				log.Error("parse next date failed", "next", next, "err", err)
+				writeError(w, http.StatusInternalServerError, "internal error")
+				return
+			}
+			date = d
 		}
-	} else if date < today {
+	} else if date.Before(today) {
 		date = today
 	}
-	err = h.store.UpdateTask(r.Context(), db.Task{
+
+	err := h.store.UpdateTask(r.Context(), db.Task{
 		ID:      id,
 		Date:    date,
 		Title:   req.Title,
@@ -232,7 +242,7 @@ func (h *Handler) UpdateTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	log.Info("task updated", "id", req.ID, "title", req.Title, "date", date)
+	log.Info("task updated", "id", id, "title", req.Title, "date", date.Format("20060102"))
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(TaskResponse{ID: id})
@@ -295,14 +305,20 @@ func (h *Handler) DoneTask(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := time.Now()
-	next, err := service.NextDate(now, task.Date, task.Repeat)
+	next, err := service.NextDate(now, task.Date.Format("20060102"), task.Repeat)
 	if err != nil {
 		log.Error("next date failed", "id", id, "err", err)
 		writeError(w, http.StatusInternalServerError, "next date error")
 		return
 	}
 
-	task.Date = next
+	d, err := time.Parse("20060102", next)
+	if err != nil {
+		log.Error("parse netx date failed", "next", next, "err", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	task.Date = d
 	if err := h.store.UpdateTask(r.Context(), task); err != nil {
 		log.Error("update task failed", "id", id, "err", err)
 		writeError(w, http.StatusInternalServerError, "db error")

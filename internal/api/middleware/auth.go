@@ -3,7 +3,6 @@ package middleware
 import (
 	"context"
 	"net/http"
-	"os"
 	"strings"
 
 	"rest-api-scheduler-task/internal/auth"
@@ -15,10 +14,6 @@ type authKey struct{}
 func Auth(m *auth.Manager) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if os.Getenv("TODO_DISABLE_AUTH") == "1" {
-				next.ServeHTTP(w, r)
-				return
-			}
 			tokenString := ""
 
 			if header := r.Header.Get("Authorization"); header != "" {

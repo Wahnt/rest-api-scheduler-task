@@ -1,9 +1,11 @@
 package db
 
+import "time"
+
 type Task struct {
-	ID      int64  `db:"id"`
-	Date    string `db:"date"`
-	Title   string `db:"title"`
-	Comment string `db:"comment"`
-	Repeat  string `db:"repeat"`
+	ID      int64     `json:"id"`
+	Date    time.Time `json:"date"`
+	Title   string    `json:"title"`
+	Comment string    `json:"comment"`
+	Repeat  string    `json:"repeat"`
 }
