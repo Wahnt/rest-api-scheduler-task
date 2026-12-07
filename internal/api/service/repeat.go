@@ -136,26 +136,35 @@ func nextMonthDay(args []string, cur time.Time) (time.Time, error) {
 		}
 	}
 	y, m := cur.Year(), int(cur.Month())
+	var best time.Time
 	for i := 0; i < 2400; i++ {
 		if allowedMonths == nil || allowedMonths[m] {
-			last := lastDayOfMonth(cur)
 			daysInMonth := time.Date(y, time.Month(m)+1, 0, 0, 0, 0, 0, time.UTC).Day()
-			_ = last
+
 			for _, d := range allowedDays {
 				day := d
-				if d < 0 {
-					day = daysInMonth + d + 1
+				if d == -1 {
+					day = daysInMonth
+				} else if d == -2 {
+					day = daysInMonth - 1
 				}
 				if day < 1 || day > daysInMonth {
 					continue
 				}
+
 				target := time.Date(y, time.Month(m), day, 0, 0, 0, 0, time.UTC)
-				if target.After(cur) {
-					return target, nil
+				if target.After(cur) && (best.IsZero() || target.Before(best)) {
+					best = target
 				}
 			}
 		}
+
+		if !best.IsZero() {
+			return best, nil
+		}
+
 		m++
+
 		if m > 12 {
 			m = 1
 			y++

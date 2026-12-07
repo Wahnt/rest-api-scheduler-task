@@ -69,7 +69,7 @@ func (s *Store) IsInitialized(ctx context.Context) (bool, error) {
 func (s *Store) Init(ctx context.Context) error {
 	const ddlTable = `CREATE TABLE IF NOT EXISTS scheduler (
 		id 		INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-		date	TIMESTAMPTZ NOT NULL DEFAULT now(),
+		date	TEXT NOT NULL,
 		title	TEXT	NOT NULL CHECK (length(trim(title)) BETWEEN 1 AND 512),
 		comment	TEXT	NOT NULL DEFAULT '',
 		repeat	TEXT	NOT NULL DEFAULT '')`
@@ -104,6 +104,7 @@ func (s *Store) CreateTask(ctx context.Context, t Task) (int64, error) {
 	).Scan(&id)
 	if err != nil {
 		s.logger.Error("create task failed", "err", err)
+		return 0, fmt.Errorf("create task: %w", err)
 	}
 	s.logger.Info("task created", "id", id, "title", t.Title)
 	return id, nil
@@ -117,7 +118,9 @@ func (s *Store) GetTask(ctx context.Context, id int64) (Task, error) {
 		FROM scheduler WHERE id = $1`, id,
 	).Scan(&t.ID, &t.Date, &t.Title, &t.Comment, &t.Repeat)
 	if err != nil {
+		s.logger.Warn("get task failed", "id", id, "err", err)
 		if err == sql.ErrNoRows {
+			s.logger.Warn("get task: not found", "id", id)
 			return Task{}, fmt.Errorf("task %d not found", id)
 		}
 		s.logger.Error("get task failed", "id", id, "err", err)
@@ -173,7 +176,7 @@ func (s *Store) ListTasks(ctx context.Context, search string) ([]Task, error) {
 
 // UpdateTask
 func (s *Store) UpdateTask(ctx context.Context, t Task) error {
-	_, err := s.db.ExecContext(ctx,
+	res, err := s.db.ExecContext(ctx,
 		`UPDATE scheduler Set date = $1, title = $2, comment = $3, repeat = $4
 		WHERE id = $5`,
 		t.Date, t.Title, t.Comment, t.Repeat, t.ID,
@@ -181,6 +184,14 @@ func (s *Store) UpdateTask(ctx context.Context, t Task) error {
 	if err != nil {
 		s.logger.Error("update task failed", "id", t.ID, "err", err)
 		return fmt.Errorf("update task: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("rows affected: %w", err)
+	}
+	if n == 0 {
+		s.logger.Warn("update task: not found", "id", t.ID)
+		return fmt.Errorf("task %d not found", t.ID)
 	}
 	return nil
 }

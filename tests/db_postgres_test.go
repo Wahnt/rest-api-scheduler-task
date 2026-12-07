@@ -36,7 +36,7 @@ func TestDB(t *testing.T) {
 
 	var task Task
 
-	err = db.Get(&task, `SELECT & FROM scheduler WHERE id=$1`, id)
+	err = db.Get(&task, `SELECT * FROM scheduler WHERE id=$1`, id)
 	assert.NoError(t, err)
 	assert.Equal(t, id, task.ID)
 	assert.Equal(t, `Todo`, task.Title)

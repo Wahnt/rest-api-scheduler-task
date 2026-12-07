@@ -15,7 +15,7 @@ type SigninResponse struct {
 	Token string `json:"token"`
 }
 
-// Signin check password and returns JWT-token
+// Signin checks the password and returns JWT-token
 func (h *Handler) Signin(w http.ResponseWriter, r *http.Request) {
 	log := middleware.L(r.Context()).With("handler", "Signin")
 
